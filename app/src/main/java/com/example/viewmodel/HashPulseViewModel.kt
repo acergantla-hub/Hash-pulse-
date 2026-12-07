@@ -578,7 +578,11 @@ class HashPulseViewModel(
             result.fold(
                 onSuccess = {
                     updateThreadCount(threadCount.toInt())
-                    _snackbarMessage.value = "Settings synced to cloud."
+                    _snackbarMessage.value = if (cloudRepo.isCloudEnabled) {
+                        "Settings synced to cloud."
+                    } else {
+                        "Guardrail settings saved."
+                    }
                 },
                 onFailure = { err ->
                     _snackbarMessage.value = err.message ?: "Failed to save settings."
@@ -619,9 +623,10 @@ class HashPulseViewModel(
     }
 
     private fun appendLog(tag: String, message: String, severity: LogSeverity) {
+        val ts = synchronized(timeFmt) { timeFmt.format(Date()) }
         val entry = StratumLogLine(
             id = logIdGen.getAndIncrement(),
-            timestamp = timeFmt.format(Date()),
+            timestamp = ts,
             tag = tag,
             message = message,
             severity = severity

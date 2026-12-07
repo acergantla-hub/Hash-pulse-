@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,12 +33,21 @@ class DeviceThermalMonitor(private val context: Context) {
 
     fun start() {
         if (registered) return
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val sticky = context.applicationContext.registerReceiver(receiver, filter)
-        if (sticky != null) {
-            _health.value = parseBatteryIntent(sticky)
+        try {
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val sticky = ContextCompat.registerReceiver(
+                context.applicationContext,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            if (sticky != null) {
+                _health.value = parseBatteryIntent(sticky)
+            }
+            registered = true
+        } catch (_: Exception) {
+            registered = false
         }
-        registered = true
     }
 
     fun stop() {
@@ -50,11 +60,15 @@ class DeviceThermalMonitor(private val context: Context) {
     }
 
     private fun readCurrentHealth(): DeviceHealth {
-        val sticky = context.applicationContext.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        )
-        return if (sticky != null) parseBatteryIntent(sticky) else DeviceHealth()
+        return try {
+            val sticky = context.applicationContext.registerReceiver(
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            )
+            if (sticky != null) parseBatteryIntent(sticky) else DeviceHealth()
+        } catch (_: Exception) {
+            DeviceHealth()
+        }
     }
 
     private fun parseBatteryIntent(intent: Intent): DeviceHealth {

@@ -641,7 +641,8 @@ fun MinerConsoleScreen(
                     Slider(
                         value = engineState.activeThreads.toFloat(),
                         onValueChange = { onThreadCountChange(it.roundToInt()) },
-                        valueRange = 1f..engineState.maxAvailableThreads.coerceAtLeast(1).toFloat(),
+                        enabled = engineState.maxAvailableThreads > 1,
+                        valueRange = 1f..engineState.maxAvailableThreads.coerceAtLeast(2).toFloat(),
                         steps = (engineState.maxAvailableThreads - 2).coerceAtLeast(0),
                         colors = SliderDefaults.colors(
                             thumbColor = TelemetryCyan,

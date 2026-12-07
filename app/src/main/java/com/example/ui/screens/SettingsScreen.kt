@@ -61,7 +61,8 @@ fun SettingsScreen(
     preferences: MinerPreferences,
     maxAvailableThreads: Int,
     onSavePreferences: (Double, Long, Long, Long, CoinType) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    isCloudSyncEnabled: Boolean = true
 ) {
     var electricityText by remember(preferences.electricityCostPerKwh) {
         mutableStateOf(String.format("%.2f", preferences.electricityCostPerKwh))
@@ -186,7 +187,8 @@ fun SettingsScreen(
                     Slider(
                         value = defaultThreads,
                         onValueChange = { defaultThreads = it },
-                        valueRange = 1f..maxAvailableThreads.coerceAtLeast(1).toFloat(),
+                        enabled = maxAvailableThreads > 1,
+                        valueRange = 1f..maxAvailableThreads.coerceAtLeast(2).toFloat(),
                         steps = (maxAvailableThreads - 2).coerceAtLeast(0),
                         colors = SliderDefaults.colors(
                             thumbColor = TelemetryCyan,
@@ -229,7 +231,10 @@ fun SettingsScreen(
                             .height(50.dp)
                             .testTag("save_settings_button")
                     ) {
-                        Text("Sync Settings to Cloud", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isCloudSyncEnabled) "Sync Settings to Cloud" else "Save Guardrail Settings",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -247,29 +252,31 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
-                    Spacer(Modifier.height(14.dp))
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ThermalRed),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign out",
-                            modifier = Modifier.size(18.dp)
+                    if (isCloudSyncEnabled) {
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ThermalRed),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "Sign out",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sign Out", fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Signing out stops any active Stratum mining threads before clearing your session.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sign Out", fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Signing out stops any active Stratum mining threads before clearing your session.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
                 }
             }
 

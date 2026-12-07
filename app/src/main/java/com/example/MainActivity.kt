@@ -109,19 +109,53 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun HashPulseRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseReady = remember(context) { GoogleAuthHelper.isFirebaseInitialized(context) }
+
+    if (!firebaseReady) {
+        key("local_standalone") {
+            AuthenticatedShell(
+                currentUserId = "local_standalone",
+                userEmail = "Standalone APK (Local Mode)",
+                userDisplayName = "HashPulse Local Lab",
+                isCloudSyncEnabled = false
+            )
+        }
+        return
+    }
+
+    var currentUser by remember {
+        mutableStateOf(
+            try {
+                Firebase.auth.currentUser
+            } catch (_: Exception) {
+                null
+            }
+        )
+    }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        val authInstance = try {
+            Firebase.auth
+        } catch (_: Exception) {
+            null
+        }
+        authInstance?.addAuthStateListener(listener)
+        onDispose { authInstance?.removeAuthStateListener(listener) }
     }
 
     if (currentUser == null) {
         AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            onAuthSuccess = {
+                currentUser = try {
+                    Firebase.auth.currentUser
+                } catch (_: Exception) {
+                    null
+                }
+            }
         )
     } else {
         val uid = currentUser!!.uid
@@ -131,7 +165,8 @@ fun HashPulseRoot() {
             AuthenticatedShell(
                 currentUserId = uid,
                 userEmail = email,
-                userDisplayName = displayName
+                userDisplayName = displayName,
+                isCloudSyncEnabled = true
             )
         }
     }
@@ -142,7 +177,8 @@ fun HashPulseRoot() {
 private fun AuthenticatedShell(
     currentUserId: String,
     userEmail: String,
-    userDisplayName: String
+    userDisplayName: String,
+    isCloudSyncEnabled: Boolean
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -356,7 +392,8 @@ private fun AuthenticatedShell(
                                     scope = scope,
                                     beforeSignOut = { viewModel.shutdownBeforeSignOut() }
                                 )
-                            }
+                            },
+                            isCloudSyncEnabled = isCloudSyncEnabled
                         )
                     }
                 }
