@@ -84,9 +84,14 @@ class BitcoinStratumEngine(
     private var metricsJob: Job? = null
     private var workerJobs: List<Job> = emptyList()
 
+    @Volatile
     private var extranonce1Hex: String = ""
+    @Volatile
     private var extranonce2Size: Int = 4
     private var activeWorkerLogin: String = ""
+    private var activeHost: String = ""
+    private var retriedWithNerdMinerAgent: Boolean = false
+    private var pendingJob: StratumJob? = null
 
     fun start(
         scope: CoroutineScope,
@@ -111,6 +116,11 @@ class BitcoinStratumEngine(
         val cleanWallet = walletAddress.trim()
         val cleanWorker = workerName.trim().ifEmpty { "android_lab" }
         activeWorkerLogin = if (cleanWallet.contains(".")) cleanWallet else "$cleanWallet.$cleanWorker"
+        activeHost = host
+        extranonce1Hex = ""
+        extranonce2Size = 4
+        retriedWithNerdMinerAgent = false
+        pendingJob = null
 
         metricsJob = scope.launch(Dispatchers.Default) {
             var lastTickNs = System.nanoTime()
@@ -146,15 +156,21 @@ class BitcoinStratumEngine(
 
                 onLog("TCP", "Connected to $host:$port", LogSeverity.SUCCESS)
 
-                // 1. Send mining.subscribe
+                // 1. Send mining.subscribe (pool.nerdminers.org enforces NerdMinerV2 user agent)
+                val initialAgent = if (host.contains("nerdminer", ignoreCase = true)) {
+                    retriedWithNerdMinerAgent = true
+                    "NerdMinerV2"
+                } else {
+                    "HashPulse/1.0"
+                }
                 sendJson(
                     JSONObject().apply {
                         put("id", 1)
                         put("method", "mining.subscribe")
-                        put("params", JSONArray().put("HashPulse/1.0"))
+                        put("params", JSONArray().put(initialAgent))
                     }
                 )
-                onLog("TX", "mining.subscribe (HashPulse/1.0)", LogSeverity.INFO)
+                onLog("TX", "mining.subscribe ($initialAgent)", LogSeverity.INFO)
 
                 // 2. Send mining.authorize
                 sendJson(
@@ -290,7 +306,11 @@ class BitcoinStratumEngine(
                         LogSeverity.INFO
                     )
                     if (cleanJobs || workerJobs.isEmpty()) {
-                        launchHashWorkers(scope, job)
+                        if (extranonce1Hex.isNotEmpty()) {
+                            launchHashWorkers(scope, job)
+                        } else {
+                            pendingJob = job
+                        }
                     }
                 }
                 "client.reconnect" -> {
@@ -317,8 +337,28 @@ class BitcoinStratumEngine(
                         LogSeverity.SUCCESS
                     )
                     onSubscribed()
-                } else if (hasError) {
-                    onLog("SUB", "Subscribe error: $errorObj", LogSeverity.ERROR)
+                    val queued = pendingJob
+                    if (queued != null && workerJobs.isEmpty()) {
+                        pendingJob = null
+                        launchHashWorkers(scope, queued)
+                    }
+                } else {
+                    val rawResult = json.opt("result")?.toString().orEmpty()
+                    val reason = if (hasError) errorObj.toString() else rawResult.ifBlank { "Invalid subscribe response" }
+                    if (!retriedWithNerdMinerAgent && reason.contains("user agent", ignoreCase = true)) {
+                        retriedWithNerdMinerAgent = true
+                        onLog("SUB", "Pool rejected agent ($reason) -> retrying as NerdMinerV2...", LogSeverity.WARN)
+                        sendJson(
+                            JSONObject().apply {
+                                put("id", 1)
+                                put("method", "mining.subscribe")
+                                put("params", JSONArray().put("NerdMinerV2"))
+                            }
+                        )
+                    } else {
+                        onLog("SUB", "Subscribe rejected: $reason", LogSeverity.ERROR)
+                        onError("Pool subscribe failed: $reason")
+                    }
                 }
             }
             id == 2 -> {
