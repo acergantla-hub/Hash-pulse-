@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "TrackedWallet": {
+      "title": "TrackedWallet",
+      "description": "A user-owned Bitcoin or Monero wallet address linked to a Stratum/REST mining pool profile.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user."
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-friendly rig or wallet label (1-60 chars)."
+        },
+        "coin": {
+          "type": "string",
+          "enum": ["BTC", "XMR"],
+          "description": "Cryptocurrency symbol."
+        },
+        "poolProvider": {
+          "type": "string",
+          "enum": ["NERDMINER", "PUBLIC_POOL", "KRYPTEX", "SUPPORTXMR", "HASHVAULT", "CUSTOM"],
+          "description": "Mining pool preset or custom Stratum server."
+        },
+        "walletAddress": {
+          "type": "string",
+          "description": "Public BTC or XMR wallet address (16-140 chars)."
+        },
+        "customStratumHost": {
+          "type": "string",
+          "description": "Optional custom Stratum host name or IP."
+        },
+        "customStratumPort": {
+          "type": "integer",
+          "description": "Optional custom Stratum TCP port (1-65535)."
+        },
+        "rigPowerWatts": {
+          "type": "integer",
+          "description": "Estimated rig power consumption in watts (1-50000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on each update."
+        }
+      },
+      "required": [
+        "userId",
+        "label",
+        "coin",
+        "poolProvider",
+        "walletAddress",
+        "rigPowerWatts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MinerPreferences": {
+      "title": "MinerPreferences",
+      "description": "Per-user thermal safety guardrails, CPU thread defaults, and electricity cost rate.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user."
+        },
+        "electricityCostPerKwh": {
+          "type": "number",
+          "description": "Electricity cost in USD per kWh (0.0-5.0)."
+        },
+        "maxTempCelsius": {
+          "type": "integer",
+          "description": "Battery thermal cutoff in Celsius (35-55)."
+        },
+        "minBatteryPercent": {
+          "type": "integer",
+          "description": "Minimum battery percentage required for on-device hashing (5-80)."
+        },
+        "threadCount": {
+          "type": "integer",
+          "description": "Default number of CPU hashing threads (1-32)."
+        },
+        "defaultCoin": {
+          "type": "string",
+          "enum": ["BTC", "XMR"],
+          "description": "Default active coin mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on each update."
+        }
+      },
+      "required": [
+        "userId",
+        "electricityCostPerKwh",
+        "maxTempCelsius",
+        "minBatteryPercent",
+        "threadCount",
+        "defaultCoin",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/TrackedWallet" },
+      "description": "User-isolated tracked BTC and XMR wallets and Stratum pool configurations."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/MinerPreferences" },
+      "description": "User-isolated thermal guardrails, thread counts, and electricity settings."
+    }
+  }
+}

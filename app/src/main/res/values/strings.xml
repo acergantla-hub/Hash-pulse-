@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">HashPulse</string>
+    <string name="auth_badge_educational">EDUCATIONAL &amp; EXPERIMENTAL STRATUM LAB</string>
+    <string name="auth_headline">Bitcoin &amp; Monero Stratum Miner</string>
+    <string name="auth_subtitle">Connect directly to live BTC &amp; XMR Stratum pools, run real on-device Double-SHA-256 experiments with thermal protection, monitor Kryptex &amp; SupportXMR rigs, and sync settings in the cloud.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_disclaimer">Strictly for educational experimentation. Mobile CPUs cannot profitably mine BTC/XMR compared to dedicated ASICs. Automatic thermal &amp; battery cutoffs protect your device.</string>
+    <string name="nav_miner">Miner</string>
+    <string name="nav_pools">Pools</string>
+    <string name="nav_calc">Calculator</string>
+    <string name="nav_settings">Settings</string>
+</resources>

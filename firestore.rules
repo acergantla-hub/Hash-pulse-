@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCoin(coin) {
+      return coin is string && (coin == 'BTC' || coin == 'XMR');
+    }
+
+    function isValidPoolProvider(pool) {
+      return pool is string && (
+        pool == 'NERDMINER' ||
+        pool == 'PUBLIC_POOL' ||
+        pool == 'KRYPTEX' ||
+        pool == 'SUPPORTXMR' ||
+        pool == 'HASHVAULT' ||
+        pool == 'CUSTOM'
+      );
+    }
+
+    // Validation Blueprint: TrackedWallet
+    function isValidTrackedWallet(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 60 &&
+             isValidCoin(data.coin) &&
+             isValidPoolProvider(data.poolProvider) &&
+             data.walletAddress is string &&
+             data.walletAddress.size() >= 16 &&
+             data.walletAddress.size() <= 140 &&
+             data.rigPowerWatts is int &&
+             data.rigPowerWatts >= 1 &&
+             data.rigPowerWatts <= 50000 &&
+             (!('customStratumHost' in data) || (data.customStratumHost is string && data.customStratumHost.size() <= 160)) &&
+             (!('customStratumPort' in data) || (data.customStratumPort is int && data.customStratumPort >= 1 && data.customStratumPort <= 65535)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: MinerPreferences
+    function isValidMinerPreferences(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.electricityCostPerKwh is number &&
+             data.electricityCostPerKwh >= 0 &&
+             data.electricityCostPerKwh <= 5.0 &&
+             data.maxTempCelsius is int &&
+             data.maxTempCelsius >= 35 &&
+             data.maxTempCelsius <= 55 &&
+             data.minBatteryPercent is int &&
+             data.minBatteryPercent >= 5 &&
+             data.minBatteryPercent <= 80 &&
+             data.threadCount is int &&
+             data.threadCount >= 1 &&
+             data.threadCount <= 32 &&
+             isValidCoin(data.defaultCoin) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/wallets/{walletId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(walletId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(walletId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'label', 'coin', 'poolProvider',
+                         'walletAddress', 'rigPowerWatts', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'label', 'coin', 'poolProvider',
+                         'walletAddress', 'customStratumHost', 'customStratumPort',
+                         'rigPowerWatts', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTrackedWallet(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(walletId) &&
+                       isValidTrackedWallet(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'label', 'coin', 'poolProvider', 'walletAddress',
+                         'customStratumHost', 'customStratumPort', 'rigPowerWatts', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(walletId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(prefId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'electricityCostPerKwh', 'maxTempCelsius',
+                         'minBatteryPercent', 'threadCount', 'defaultCoin',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'electricityCostPerKwh', 'maxTempCelsius',
+                         'minBatteryPercent', 'threadCount', 'defaultCoin',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMinerPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       isValidMinerPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'electricityCostPerKwh', 'maxTempCelsius',
+                         'minBatteryPercent', 'threadCount', 'defaultCoin', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}

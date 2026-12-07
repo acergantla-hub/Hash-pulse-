@@ -1,0 +1,6 @@
+{
+  "name": "HashPulse",
+  "description": "Experimental Bitcoin Stratum v1 CPU miner, live Monero Stratum job inspector, multi-pool telemetry console, and profitability calculator with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
