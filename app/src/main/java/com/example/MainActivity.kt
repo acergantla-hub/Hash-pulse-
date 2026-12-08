@@ -356,6 +356,7 @@ private fun AuthenticatedShell(
                             onCopyToast = { localToast = it }
                         )
                         AppTab.POOLS -> PoolsAndWalletsScreen(
+                            engineState = engineState,
                             market = market,
                             globalPools = globalPools,
                             walletsState = walletsState,

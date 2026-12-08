@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CoinType
+import com.example.data.model.EngineConnectionState
 import com.example.data.model.MarketSnapshot
+import com.example.data.model.MiningEngineState
 import com.example.data.model.PoolGlobalStats
 import com.example.data.model.TrackedWallet
 import com.example.data.model.UiState
@@ -69,9 +72,12 @@ import com.example.ui.theme.TextOnNeon
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ThermalRed
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @Composable
 fun PoolsAndWalletsScreen(
+    engineState: MiningEngineState,
     market: MarketSnapshot,
     globalPools: List<PoolGlobalStats>,
     walletsState: UiState<List<TrackedWallet>>,
@@ -86,6 +92,17 @@ fun PoolsAndWalletsScreen(
     onToast: (String) -> Unit
 ) {
     var configDialogTarget by remember { mutableStateOf<StratumDialogParams?>(null) }
+
+    val loadedWallets = (walletsState as? UiState.Success)?.data.orEmpty()
+    LaunchedEffect(loadedWallets.size) {
+        if (loadedWallets.isNotEmpty()) {
+            loadedWallets.forEach { onRefreshWallet(it) }
+            while (isActive) {
+                delay(20_000L)
+                loadedWallets.forEach { onRefreshWallet(it) }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -266,9 +283,22 @@ fun PoolsAndWalletsScreen(
                         items(walletsState.data, key = { it.id }) { wallet ->
                             val stats = walletStatsMap[wallet.id]
                             val spotPrice = if (wallet.coinEnum() == CoinType.BTC) market.btcUsd else market.xmrUsd
+                            val isEngineActiveForWallet =
+                                (engineState.connectionState == EngineConnectionState.MINING ||
+                                    engineState.connectionState == EngineConnectionState.XMR_STREAMING ||
+                                    engineState.connectionState == EngineConnectionState.SUBSCRIBED ||
+                                    engineState.connectionState == EngineConnectionState.CONNECTING) &&
+                                    engineState.workerLogin.trim().equals(wallet.walletAddress.trim(), ignoreCase = true) &&
+                                    engineState.coin == wallet.coinEnum()
+
                             WalletCardItem(
                                 wallet = wallet,
                                 stats = stats,
+                                isEngineActiveForWallet = isEngineActiveForWallet,
+                                liveDeviceHashrateHs = if (isEngineActiveForWallet) engineState.hashrateHs else 0.0,
+                                liveAcceptedShares = if (isEngineActiveForWallet) engineState.acceptedShares else 0,
+                                livePoolDifficulty = if (isEngineActiveForWallet) engineState.currentDifficulty else 0.0,
+                                activePoolName = engineState.poolProvider.displayName,
                                 spotPriceUsd = spotPrice,
                                 onRefresh = { onRefreshWallet(wallet) },
                                 onMineNow = { onMineWithWallet(wallet) },
@@ -453,6 +483,11 @@ private fun MarketTile(
 private fun WalletCardItem(
     wallet: TrackedWallet,
     stats: WalletLiveStats?,
+    isEngineActiveForWallet: Boolean,
+    liveDeviceHashrateHs: Double,
+    liveAcceptedShares: Int,
+    livePoolDifficulty: Double,
+    activePoolName: String,
     spotPriceUsd: Double,
     onRefresh: () -> Unit,
     onMineNow: () -> Unit,
@@ -461,8 +496,11 @@ private fun WalletCardItem(
 ) {
     val coin = wallet.coinEnum()
     val unpaidUsd = (stats?.unpaidBalanceNative ?: 0.0) * spotPriceUsd
+    val poolReportedHashrate = stats?.currentHashrateHs ?: 0.0
 
-    TelemetryCard {
+    TelemetryCard(
+        borderColor = if (isEngineActiveForWallet) MatrixEmerald.copy(alpha = 0.65f) else RimOutline
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -479,6 +517,15 @@ private fun WalletCardItem(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary
                     )
+                    if (isEngineActiveForWallet) {
+                        PulsingStatusDot(color = MatrixEmerald, isPulsing = true)
+                        Text(
+                            text = "LIVE NOW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MatrixEmerald,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -522,12 +569,27 @@ private fun WalletCardItem(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text("POOL HASHRATE", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     Text(
-                        text = FormatUtils.formatHashrate(stats?.currentHashrateHs ?: 0.0),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TelemetryCyan
+                        text = if (isEngineActiveForWallet) "LIVE DEVICE HASHRATE" else "POOL HASHRATE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isEngineActiveForWallet) MatrixEmerald else TextMuted
                     )
+                    Text(
+                        text = if (isEngineActiveForWallet) {
+                            FormatUtils.formatHashrate(liveDeviceHashrateHs)
+                        } else {
+                            FormatUtils.formatHashrate(poolReportedHashrate)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isEngineActiveForWallet) MatrixEmerald else TelemetryCyan
+                    )
+                    if (isEngineActiveForWallet) {
+                        Text(
+                            text = "Shares accepted: $liveAcceptedShares · API: ${FormatUtils.formatHashrate(poolReportedHashrate)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
                 }
             }
             Surface(
@@ -555,9 +617,19 @@ private fun WalletCardItem(
             }
         }
 
-        stats?.statusNote?.let { note ->
+        val liveDiagnosisNote = if (isEngineActiveForWallet && coin == CoinType.BTC && livePoolDifficulty >= 1000.0 && liveAcceptedShares == 0) {
+            "Active on $activePoolName (Pool Diff ${FormatUtils.formatDifficulty(livePoolDifficulty)}). ASIC pools only update server hashrate after an accepted share; switch pool to NerdMiners Solo (Diff 0.001) to see rapid accepted shares on mobile."
+        } else {
+            stats?.statusNote
+        }
+
+        liveDiagnosisNote?.let { note ->
             Spacer(Modifier.height(8.dp))
-            Text(text = note, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isEngineActiveForWallet && livePoolDifficulty >= 1000.0) BitcoinAmber else TextMuted
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -568,12 +640,15 @@ private fun WalletCardItem(
             Button(
                 onClick = onMineNow,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = TelemetryCyan,
+                    containerColor = if (isEngineActiveForWallet) MatrixEmerald else TelemetryCyan,
                     contentColor = TextOnNeon
                 ),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Mine to Wallet", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isEngineActiveForWallet) "Open Live Miner" else "Mine to Wallet",
+                    fontWeight = FontWeight.Bold
+                )
             }
             OutlinedButton(
                 onClick = onShowRigConfig,
